@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simple 3D House Layout</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; font-family: Arial, sans-serif; }
+    #info {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background: rgba(0, 0, 0, 0.6);
+      color: #fff;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      line-height: 1.4;
+      z-index: 2;
+      max-width: 320px;
+    }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <div id="info">
+    <strong>Simple 3D House Layout</strong><br>
+    Mouse: rotate / zoom / pan<br>
+    Ground + First floor with basic room volumes
+  </div>
+
+  <script type="module">
+    import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+    import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xe8edf5);
+
+    const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 2000);
+    camera.position.set(18, 16, 20);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 3, 0);
+    controls.enableDamping = true;
+    controls.maxPolarAngle = Math.PI * 0.48;
+
+    // Lighting
+    scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+    dirLight.position.set(25, 30, 12);
+    scene.add(dirLight);
+
+    // Ground plane
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(80, 80),
+      new THREE.MeshStandardMaterial({ color: 0xcfd8c7 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.01;
+    scene.add(ground);
+
+    const grid = new THREE.GridHelper(80, 80, 0x8f8f8f, 0xb8b8b8);
+    scene.add(grid);
+
+    // House settings
+    const wallHeight = 3;       // ~3 meters
+    const floorThickness = 0.2;
+    const wallThickness = 0.2;
+    const houseWidth = 5.2;     // across plot
+    const houseLength = 18.5;   // long plot
+    const firstFloorY = wallHeight + floorThickness;
+
+    // Color palette
+    const colors = {
+      exteriorWall: 0x4f4f58,
+      interiorWall: 0x70707a,
+      slab: 0xd7d7df,
+      parking: 0x9aa0a8,
+      living: 0xc8e6c9,
+      stair: 0xffcc80,
+      bedroom: 0xd1c4e9,
+      toilet: 0xb3e5fc,
+      kitchen: 0xffecb3,
+      store: 0xe6ccb2,
+      balcony: 0xcfd8dc,
+      study: 0xfff9c4
+    };
+
+    const material = (color) => new THREE.MeshStandardMaterial({ color });
+
+    function addBox(w, h, d, x, y, z, color, parent = scene) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material(color));
+      mesh.position.set(x, y, z);
+      parent.add(mesh);
+      return mesh;
+    }
+
+    function addFloor(y, color) {
+      addBox(houseWidth, floorThickness, houseLength, 0, y + floorThickness / 2, 0, color);
+    }
+
+    function addOuterWalls(yBase) {
+      const y = yBase + wallHeight / 2;
+      // long side walls
+      addBox(wallThickness, wallHeight, houseLength, -houseWidth / 2 + wallThickness / 2, y, 0, colors.exteriorWall);
+      addBox(wallThickness, wallHeight, houseLength,  houseWidth / 2 - wallThickness / 2, y, 0, colors.exteriorWall);
+      // front and rear walls
+      addBox(houseWidth, wallHeight, wallThickness, 0, y, -houseLength / 2 + wallThickness / 2, colors.exteriorWall);
+      addBox(houseWidth, wallHeight, wallThickness, 0, y,  houseLength / 2 - wallThickness / 2, colors.exteriorWall);
+    }
+
+    function addRoomVolume(yBase, zStart, zEnd, color, inset = 0.28) {
+      const depth = zEnd - zStart;
+      const zCenter = (zStart + zEnd) / 2;
+      const width = houseWidth - inset * 2;
+      addBox(width, 0.05, depth - 0.03, 0, yBase + 0.03, zCenter, color);
+    }
+
+    function addInteriorWallX(yBase, zCenter, length, x = 0, withDoorGap = false) {
+      const y = yBase + wallHeight / 2;
+      if (!withDoorGap) {
+        addBox(length, wallHeight, wallThickness, x, y, zCenter, colors.interiorWall);
+      } else {
+        const gap = 1.0;
+        const leftLen = (length - gap) / 2;
+        addBox(leftLen, wallHeight, wallThickness, x - (gap / 2 + leftLen / 2), y, zCenter, colors.interiorWall);
+        addBox(leftLen, wallHeight, wallThickness, x + (gap / 2 + leftLen / 2), y, zCenter, colors.interiorWall);
+      }
+    }
+
+    function addInteriorWallZ(yBase, xCenter, length, z = 0, withDoorGap = false) {
+      const y = yBase + wallHeight / 2;
+      if (!withDoorGap) {
+        addBox(wallThickness, wallHeight, length, xCenter, y, z, colors.interiorWall);
+      } else {
+        const gap = 1.0;
+        const seg = (length - gap) / 2;
+        addBox(wallThickness, wallHeight, seg, xCenter, y, z - (gap / 2 + seg / 2), colors.interiorWall);
+        addBox(wallThickness, wallHeight, seg, xCenter, y, z + (gap / 2 + seg / 2), colors.interiorWall);
+      }
+    }
+
+    // ---------------------------------------------------------
+    // GROUND FLOOR ZONING (front at negative Z)
+    // ---------------------------------------------------------
+    // Segments from front to rear:
+    // Parking[-9.25,-5.9], Living[-5.9,-1.9], Stair[-1.9,0.4], Bed[0.4,3.7], Toilet[3.7,5.3], Kitchen+Store[5.3,9.25]
+
+    addFloor(0, colors.slab);
+    addOuterWalls(0);
+
+    addRoomVolume(0, -9.25, -5.9, colors.parking);   // Car parking
+    addRoomVolume(0, -5.9, -1.9, colors.living);     // Living room
+    addRoomVolume(0, -1.9, 0.4, colors.stair);       // Staircase
+    addRoomVolume(0, 0.4, 3.7, colors.bedroom);      // Bedroom
+    addRoomVolume(0, 3.7, 5.3, colors.toilet);       // Toilet band
+    addRoomVolume(0, 5.3, 9.25, colors.kitchen);     // Kitchen zone
+
+    // Store room (top-right corner inside kitchen zone)
+    addBox(1.6, 0.05, 1.9, 1.15, 0.03, 8.25, colors.store);
+
+    // Major partition walls with simple gaps for doors
+    addInteriorWallX(0, -5.9, houseWidth - 0.4, 0, true); // parking/living
+    addInteriorWallX(0, -1.9, houseWidth - 0.4, 0, true); // living/stair
+    addInteriorWallX(0, 0.4, houseWidth - 0.4, 0, true);  // stair/bed
+    addInteriorWallX(0, 3.7, houseWidth - 0.4, 0, true);  // bed/toilet
+    addInteriorWallX(0, 5.3, houseWidth - 0.4, 0, true);  // toilet/kitchen
+
+    // Split right side for toilet/store similar to plan
+    addInteriorWallZ(0, 0.85, 5.0, 3.2, true);
+    addInteriorWallX(0, 7.25, 1.8, 1.2, true);
+
+    // ---------------------------------------------------------
+    // FIRST FLOOR
+    // ---------------------------------------------------------
+    // Segments: Front balcony, bedroom, toilet+study, stair, bedroom, rear balcony
+
+    addFloor(firstFloorY, colors.slab);
+    addOuterWalls(firstFloorY);
+
+    addRoomVolume(firstFloorY, -9.25, -7.4, colors.balcony); // front balcony
+    addRoomVolume(firstFloorY, -7.4, -3.0, colors.bedroom);  // bedroom 1
+    addRoomVolume(firstFloorY, -3.0, -0.8, colors.toilet);   // toilet + connector
+    addRoomVolume(firstFloorY, -0.8, 1.8, colors.study);     // study room
+    addRoomVolume(firstFloorY, 1.8, 4.3, colors.stair);      // stair landing
+    addRoomVolume(firstFloorY, 4.3, 8.0, colors.bedroom);    // bedroom 2
+    addRoomVolume(firstFloorY, 8.0, 9.25, colors.balcony);   // rear balcony
+
+    // Partitions
+    addInteriorWallX(firstFloorY, -7.4, houseWidth - 0.4, 0, true);
+    addInteriorWallX(firstFloorY, -3.0, houseWidth - 0.4, 0, true);
+    addInteriorWallX(firstFloorY, -0.8, houseWidth - 0.4, 0, true);
+    addInteriorWallX(firstFloorY, 1.8, houseWidth - 0.4, 0, true);
+    addInteriorWallX(firstFloorY, 4.3, houseWidth - 0.4, 0, true);
+    addInteriorWallX(firstFloorY, 8.0, houseWidth - 0.4, 0, true);
+
+    // Toilet on first floor near study (right side)
+    addInteriorWallZ(firstFloorY, 0.85, 2.2, -1.9, true);
+
+    // Simple staircase block visible through both floors (center core)
+    const stairGroup = new THREE.Group();
+    scene.add(stairGroup);
+
+    const stepCount = 11;
+    const stepHeight = (wallHeight + floorThickness) / stepCount;
+    const stairWidth = 2.0;
+    const stairDepth = 2.2;
+
+    for (let i = 0; i < stepCount; i++) {
+      addBox(
+        stairWidth,
+        0.12,
+        stairDepth / stepCount,
+        0,
+        0.06 + i * stepHeight,
+        -0.75 + (i * (stairDepth / stepCount)),
+        0xc48a4a,
+        stairGroup
+      );
+    }
+
+    // Small window markers (just simple light boxes on outer walls)
+    function addWindow(x, y, z, w, h, d) {
+      addBox(w, h, d, x, y, z, 0xa7d4ff);
+    }
+
+    addWindow(-houseWidth / 2 + 0.03, 1.6, -3.8, 0.05, 1.0, 1.4);
+    addWindow(houseWidth / 2 - 0.03, 1.6, 2.6, 0.05, 1.0, 1.2);
+    addWindow(-houseWidth / 2 + 0.03, firstFloorY + 1.6, 5.8, 0.05, 1.0, 1.4);
+
+    // Animate
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
